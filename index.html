@@ -382,29 +382,58 @@
     }[c]));
   }
 
-  function nowWarsaw() {
-    const s = new Date().toLocaleString("sv-SE", { timeZone: "Europe/Warsaw" });
-    const [d, t] = s.split(" ");
-    const [Y, M, D] = d.split("-").map(Number);
-    const [h, m, sec] = t.split(":").map(Number);
-    return new Date(Y, M - 1, D, h, m, sec || 0);
+  // Wall clock in Europe/Warsaw for an absolute instant (device TZ must not matter).
+  function warsawPartsFromDate(now) {
+    const s = now.toLocaleString("sv-SE", { timeZone: "Europe/Warsaw" });
+    const [day, time] = s.split(" ");
+    const [Y, M, D] = day.split("-").map(Number);
+    const [h, m, sec] = (time || "00:00:00").split(":").map(Number);
+    return { Y: Y, M: M, D: D, h: h, m: m, sec: sec || 0 };
   }
 
-  // Same HH:MM rules as the widget: ±12 h around `now`, otherwise raw/empty.
+  // Instant (ms) at which the Warsaw clock shows Y-M-D h:m:s. DST-safe.
+  function warsawWallToMs(Y, M, D, h, m, s) {
+    let utc = Date.UTC(Y, M - 1, D, h, m, s || 0);
+    for (let i = 0; i < 4; i++) {
+      const p = warsawPartsFromDate(new Date(utc));
+      const shown = Date.UTC(p.Y, p.M - 1, p.D, p.h, p.m, p.sec);
+      const want = Date.UTC(Y, M - 1, D, h, m, s || 0);
+      const adj = want - shown;
+      if (adj === 0) break;
+      utc += adj;
+    }
+    return utc;
+  }
+
+  function addWarsawDays(Y, M, D, h, m, days) {
+    const mid = new Date(Date.UTC(Y, M - 1, D + days, 12, 0, 0));
+    return warsawWallToMs(mid.getUTCFullYear(), mid.getUTCMonth() + 1, mid.getUTCDate(), h, m, 0);
+  }
+
+  function warsawDate(Y, M, D, h, m, s) {
+    return new Date(warsawWallToMs(Y, M, D, h, m, s || 0));
+  }
+
+  function nowWarsaw() {
+    return new Date();
+  }
+
+  // Same HH:MM rules as the widget: ±12 h around `now`, always in Europe/Warsaw.
   function resolveEta(eta, now) {
     const raw = (eta || "").trim();
     if (!raw) return null;
     const parts = raw.split(":");
     if (parts.length < 2 || parts.length > 3) return null;
     if (!/^\d{1,2}$/.test(parts[0]) || !/^\d{2}$/.test(parts[1])) return null;
-    const h = parseInt(parts[0], 10);
+    const hour = parseInt(parts[0], 10);
     const min = parseInt(parts[1], 10);
-    if (h < 0 || h > 23 || min < 0 || min > 59) return null;
-    let t = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, min, 0);
-    const diff = t.getTime() - now.getTime();
-    if (diff > 12 * 3600 * 1000) t = new Date(t.getTime() - 86400000);
-    else if (diff < -12 * 3600 * 1000) t = new Date(t.getTime() + 86400000);
-    return t;
+    if (hour < 0 || hour > 23 || min < 0 || min > 59) return null;
+    const p = warsawPartsFromDate(now);
+    let tMs = warsawWallToMs(p.Y, p.M, p.D, hour, min, 0);
+    const diff = tMs - now.getTime();
+    if (diff > 12 * 3600 * 1000) tMs = addWarsawDays(p.Y, p.M, p.D, hour, min, -1);
+    else if (diff < -12 * 3600 * 1000) tMs = addWarsawDays(p.Y, p.M, p.D, hour, min, 1);
+    return new Date(tMs);
   }
 
   function describeEta(eta, now) {
@@ -412,7 +441,8 @@
     if (!raw) return { kind: "none", label: "\u2014", tip: null };
     const t = resolveEta(raw, now);
     if (!t) return { kind: "raw", label: raw, tip: "szacowany koniec " + raw };
-    const hhmm = String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0");
+    const wp = warsawPartsFromDate(t);
+    const hhmm = String(wp.h).padStart(2, "0") + ":" + String(wp.m).padStart(2, "0");
     if (now.getTime() >= t.getTime() + 60000) {
       return { kind: "overdue", label: "po terminie", tip: "szacowany koniec " + hhmm + " \u2014 po terminie" };
     }
@@ -420,7 +450,7 @@
   }
 
   // Stale when now > max(ts+3600, eta+1800). No/unparsed ETA → only ts+3600. No ts → stale.
-  // An explicit `stale` field in the JSON always wins.
+  // An explicit `stale` field in the JSON always wins. ETA is Europe/Warsaw, not the device zone.
   function isComputedStale(ts, eta, nowUnix) {
     if (!ts) return true;
     let threshold = ts + STALE_AFTER_TS;
@@ -872,7 +902,8 @@
   function selfTest() {
     const fails = [];
     const eq = (name, a, b) => { if (a !== b) fails.push(name + ": got " + JSON.stringify(a) + " expected " + JSON.stringify(b)); };
-    const d = (Y,M,D,h,m) => new Date(Y, M-1, D, h, m, 0);
+    const d = (Y,M,D,h,m) => warsawDate(Y, M, D, h, m, 0);
+    eq("warsaw-unix-16:00", Math.floor(warsawDate(2026,12,4,16,0).getTime()/1000), 1796396400);
     eq("empty", describeEta("", d(2026,12,4,16,30)).label, "\u2014");
     eq("empty-kind", describeEta("", d(2026,12,4,16,30)).kind, "none");
     eq("ok-same-minute", describeEta("16:30", d(2026,12,4,16,30)).label, "ok. 16:30");
@@ -904,28 +935,30 @@
     ], now);
     eq("done-hides-subtree", buildGroups(hidden).groups.length, 0);
 
-    // Stale: 60 min without ts; if ETA is parsed, only after max(ts+3600, eta+1800).
-    const n0 = d(2026, 12, 4, 16, 0);
-    const u0 = Math.floor(n0.getTime() / 1000);
+    // Stale: 60 min without ts; if ETA is parsed (Warsaw), only after max(ts+3600, eta+1800).
+    // u0 is always 2026-12-04 16:00 Europe/Warsaw (1796396400), even if the device is in UTC or New York.
+    const u0 = 1796396400;
+    eq("warsaw-u0", Math.floor(d(2026, 12, 4, 16, 0).getTime() / 1000), u0);
     const staleOf = (obj, nowU) => toItems([obj], nowU)[0].stale;
     eq("no-eta-59min", staleOf({ ts: u0 - 59 * 60, eta: "" }, u0), false);
     eq("no-eta-61min", staleOf({ ts: u0 - 61 * 60, eta: "" }, u0), true);
     eq("no-ts", staleOf({ ts: 0, eta: "" }, u0), true);
-    // ts already 61 min old, but ETA is still in the future → not stale
     eq("eta-future", staleOf({ ts: u0 - 61 * 60, eta: "17:00" }, u0), false);
-    // ts old enough that ts+3600 is behind eta+1800; boundary is eta+30 min
     const tsOld = u0 - 3 * 3600;
     eq("eta-plus-29min", staleOf({ ts: tsOld, eta: "16:00" }, u0 + 29 * 60), false);
     eq("eta-plus-31min", staleOf({ ts: tsOld, eta: "16:00" }, u0 + 31 * 60), true);
     eq("explicit-stale-true", staleOf({ ts: u0, eta: "18:00", stale: true }, u0), true);
     eq("explicit-stale-false", staleOf({ ts: u0 - 3 * 3600, eta: "", stale: false }, u0), false);
     eq("raw-eta-follows-ts", staleOf({ ts: u0 - 61 * 60, eta: "wkrótce" }, u0), true);
+    // If ETA were read in America/New_York, 16:00 ET ≠ 16:00 Warsaw; this must still follow Warsaw.
+    eq("eta-warsaw-not-device", staleOf({ ts: tsOld, eta: "16:00" }, 1796398140), false); // 16:29 Warsaw
+    eq("eta-warsaw-not-device-31", staleOf({ ts: tsOld, eta: "16:00" }, 1796398260), true); // 16:31 Warsaw
 
     return { ok: fails.length === 0, fails };
   }
 
   window.__zbar = {
-    describeEta, resolveEta, isComputedStale, slugify, resolveIcon, buildGroups, toItems, parseIcons, render, tick, selfTest,
+    describeEta, resolveEta, isComputedStale, warsawDate, warsawWallToMs, slugify, resolveIcon, buildGroups, toItems, parseIcons, render, tick, selfTest,
     STATUS_URL, ICONS_URL, STALE_AFTER_TS, STALE_AFTER_ETA,
     getState: () => ({ iconsHash, iconCount: Object.keys(icons).length, offline, lastOkAt, lastError, groups: lastItems ? buildGroups(lastItems).groups.length : 0, visible: lastItems ? buildGroups(lastItems).groups : [] })
   };
