@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1C1E22">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Boty">
+<meta name="format-detection" content="telephone=no">
+<title>Pracujące boty</title>
+<base href="/Pracuj-ce-boty/">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
+<link rel="icon" type="image/png" href="icon-192.png" sizes="192x192">
+<style>
+  :root {
+    --bg: #1C1E22;
+    --accent: #4C8DFF;
+    --amber: #D6A245;
+    --text: rgba(255,255,255,0.92);
+    --muted: rgba(255,255,255,0.60);
+    --meta: rgba(255,255,255,0.55);
+    --dim: rgba(255,255,255,0.35);
+    --card: rgba(255,255,255,0.07);
+    --edge: rgba(255,255,255,0.15);
+    --track: rgba(255,255,255,0.10);
+    --safe-t: env(safe-area-inset-top, 0px);
+    --safe-r: env(safe-area-inset-right, 0px);
+    --safe-b: env(safe-area-inset-bottom, 0px);
+    --safe-l: env(safe-area-inset-left, 0px);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100%;
+    min-height: 100dvh;
+  }
+  body {
+    font: 15px/1.35 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    padding: calc(var(--safe-t) + 8px) calc(var(--safe-r) + 14px) calc(var(--safe-b) + 20px) calc(var(--safe-l) + 14px);
+    overscroll-behavior-y: contain;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    margin-bottom: 6px;
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: var(--bg);
+    padding: 4px 0 8px;
+  }
+  .title {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: var(--text);
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .count {
+    font-size: 11px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+    background: rgba(255,255,255,0.10);
+    border-radius: 999px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    display: inline-grid;
+    place-items: center;
+  }
+  button.refresh {
+    appearance: none;
+    border: 0;
+    background: rgba(255,255,255,0.06);
+    color: var(--muted);
+    width: 36px;
+    height: 36px;
+    border-radius: 18px;
+    display: grid;
+    place-items: center;
+    flex: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button.refresh:active { background: rgba(255,255,255,0.14); color: var(--text); }
+  button.refresh.busy svg { animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .note {
+    font-size: 12px;
+    color: var(--dim);
+    margin: -2px 0 10px;
+    min-height: 1em;
+  }
+  .note.warn { color: #E0B15C; }
+  #list { display: flex; flex-direction: column; gap: 12px; }
+  .empty {
+    color: var(--muted);
+    font-size: 14px;
+    padding: 36px 8px;
+    text-align: center;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--edge);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.05);
+  }
+  .header, .sub {
+    position: relative;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .header {
+    display: grid;
+    grid-template-columns: 20px 38px 1fr;
+    gap: 10px;
+    align-items: start;
+    padding: 13px 16px 14px 10px;
+    cursor: default;
+  }
+  .header.has-subs { cursor: pointer; }
+  .chev {
+    width: 20px;
+    height: 38px;
+    display: grid;
+    place-items: center;
+    color: rgba(255,255,255,0.55);
+    align-self: center;
+  }
+  .header:not(.has-subs) .chev { visibility: hidden; }
+  .chev svg { display: block; }
+  .avatar, .ph {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    flex: none;
+    align-self: center;
+  }
+  .avatar {
+    object-fit: contain;
+    padding: 5%;
+    background: rgba(255,255,255,0.06);
+  }
+  .ph {
+    display: grid;
+    place-items: center;
+    font-weight: 700;
+    font-size: 15px;
+    color: #fff;
+    background: #3d4a5c;
+  }
+  .meta { min-width: 0; }
+  .nameline {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 19px;
+  }
+  .name {
+    font-weight: 650;
+    font-size: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+    flex: 1;
+  }
+  .task {
+    color: var(--muted);
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: 1px;
+  }
+  .pills { display: flex; align-items: center; gap: 6px; flex: none; }
+  .mini {
+    display: flex;
+    flex-direction: row;
+  }
+  .mini .avatar, .mini .ph {
+    width: 18px; height: 18px; font-size: 9px; padding: 4%;
+    border: 1.5px solid #2A2D34;
+    margin-left: -6px;
+  }
+  .mini .avatar:first-child, .mini .ph:first-child { margin-left: 0; }
+  .plus {
+    font-size: 11px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    color: rgba(255,255,255,0.80);
+    background: rgba(255,255,255,0.10);
+    border-radius: 999px;
+    padding: 1px 6px;
+    height: 17px;
+    display: inline-grid;
+    place-items: center;
+  }
+  .prog {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 6px;
+    min-height: 14px;
+  }
+  .bar {
+    flex: 1;
+    height: 5px;
+    background: var(--track);
+    border-radius: 99px;
+    overflow: hidden;
+    min-width: 36px;
+  }
+  .bar > i {
+    display: block;
+    height: 100%;
+    width: 0;
+    background: var(--accent);
+    border-radius: 99px;
+  }
+  .xy, .eta {
+    font-variant-numeric: tabular-nums;
+    font-size: 11px;
+    color: var(--meta);
+    white-space: nowrap;
+  }
+  .eta.overdue { color: #E0B15C; }
+  .eta.blocked { color: var(--amber); }
+  .eta.none { color: var(--dim); }
+  .header.blocked::before,
+  .sub.blocked::before {
+    content: "";
+    position: absolute;
+    left: 6px;
+    top: 16px;
+    bottom: 16px;
+    width: 2px;
+    border-radius: 1px;
+    background: var(--amber);
+  }
+  .sub.blocked { background: rgba(214,162,69,0.07); }
+  .header.blocked .bar > i,
+  .sub.blocked .bar > i { background: var(--amber); }
+  .card.stale-root .header .name,
+  .sub.stale .name { color: rgba(255,255,255,0.40); }
+  .card.stale-root .header .task,
+  .sub.stale .task,
+  .card.stale-root .xy,
+  .card.stale-root .eta,
+  .sub.stale .xy,
+  .sub.stale .eta { color: rgba(255,255,255,0.35); }
+  .card.stale-root .header .avatar,
+  .card.stale-root .header .ph,
+  .sub.stale .avatar,
+  .sub.stale .ph { filter: grayscale(1); opacity: .78; }
+  .card.stale-root .bar > i,
+  .sub.stale .bar > i { display: none; }
+  .subs { padding: 0 10px 8px 0; }
+  .sub {
+    display: grid;
+    grid-template-columns: 24px 1fr;
+    gap: 10px;
+    align-items: start;
+    padding: 6px 16px 6px 32px;
+    min-height: 40px;
+  }
+  .sub.d2 { padding-left: 48px; }
+  .sub.d3 { padding-left: 64px; }
+  .sub.d4 { padding-left: 80px; }
+  .sub .avatar, .sub .ph { width: 24px; height: 24px; font-size: 11px; }
+  .sub.d2 .avatar, .sub.d2 .ph,
+  .sub.d3 .avatar, .sub.d3 .ph,
+  .sub.d4 .avatar, .sub.d4 .ph { width: 20px; height: 20px; font-size: 10px; }
+  .sub .nameline { min-height: 17px; }
+  .sub .name { font-size: 13.5px; flex: 0 1 auto; max-width: 55%; }
+  .sub .inline-task {
+    color: var(--muted);
+    font-size: 12.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+    flex: 1;
+  }
+  .sub .prog { margin-top: 2px; }
+  .sub .bar { height: 4px; }
+  .ptr {
+    height: 0;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    color: var(--dim);
+    font-size: 12px;
+    transition: height .15s ease;
+  }
+  .ptr.show { height: 36px; }
+  .tip {
+    position: fixed;
+    z-index: 20;
+    background: rgba(42,45,52,0.96);
+    color: rgba(255,255,255,0.88);
+    border: 1px solid rgba(255,255,255,0.19);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 12px;
+    pointer-events: none;
+    max-width: 80vw;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.35);
+  }
+  .tip[hidden] { display: none; }
+</style>
+</head>
+<body>
+  <div class="ptr" id="ptr">Odśwież</div>
+  <header>
+    <div class="title">Pracujące boty <span class="count" id="count" hidden>0</span></div>
+    <button type="button" class="refresh" id="refresh" aria-label="Odśwież">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 12a9 9 0 1 1-2.6-6.3"/><path d="M21 3v6h-6"/>
+      </svg>
+    </button>
+  </header>
+  <div class="note" id="note"></div>
+  <div id="list"><div class="empty">Ładowanie…</div></div>
+  <div class="tip" id="tip" hidden></div>
+<script>
+(function () {
+  "use strict";
+
+  const STATUS_URL = "https://gist.githubusercontent.com/zalogabartosz97/db5b8773aca52057a6154703c5dee946/raw/status.json";
+  const ICONS_URL  = "https://gist.githubusercontent.com/zalogabartosz97/db5b8773aca52057a6154703c5dee946/raw/icons.json";
+  const STALE_AFTER = 900;
+  const POLL_MS = 30000;
+  const LS_STATUS = "zbar.ios.lastStatus";
+  const LS_AT = "zbar.ios.lastOkAt";
+  const LS_ICONS = "zbar.ios.icons";
+  const LS_HASH = "zbar.ios.iconsHash";
+  const LS_COLLAPSED = "zbar.ios.collapsed";
+
+  const listEl = document.getElementById("list");
+  const noteEl = document.getElementById("note");
+  const countEl = document.getElementById("count");
+  const refreshBtn = document.getElementById("refresh");
+  const tipEl = document.getElementById("tip");
+  const ptrEl = document.getElementById("ptr");
+
+  let icons = {};          // slug -> {h, png}
+  let iconsHash = "";
+  let collapsed = new Set();
+  let lastItems = null;
+  let lastOkAt = 0;
+  let offline = false;
+  let busy = false;
+  let lastError = "";
+  let tipTimer = 0;
+
+  try {
+    const rawI = localStorage.getItem(LS_ICONS);
+    if (rawI) icons = JSON.parse(rawI) || {};
+    iconsHash = localStorage.getItem(LS_HASH) || "";
+    const rawC = localStorage.getItem(LS_COLLAPSED);
+    if (rawC) collapsed = new Set(JSON.parse(rawC));
+    lastOkAt = parseInt(localStorage.getItem(LS_AT) || "0", 10) || 0;
+  } catch (e) { /* ignore */ }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[c]));
+  }
+
+  function nowWarsaw() {
+    const s = new Date().toLocaleString("sv-SE", { timeZone: "Europe/Warsaw" });
+    const [d, t] = s.split(" ");
+    const [Y, M, D] = d.split("-").map(Number);
+    const [h, m, sec] = t.split(":").map(Number);
+    return new Date(Y, M - 1, D, h, m, sec || 0);
+  }
+
+  function describeEta(eta, now) {
+    const raw = (eta || "").trim();
+    if (!raw) return { kind: "none", label: "\u2014", tip: null };
+    const parts = raw.split(":");
+    if (parts.length < 2 || parts.length > 3) {
+      return { kind: "raw", label: raw, tip: "szacowany koniec " + raw };
+    }
+    if (!/^\d{1,2}$/.test(parts[0]) || !/^\d{2}$/.test(parts[1])) {
+      return { kind: "raw", label: raw, tip: "szacowany koniec " + raw };
+    }
+    const h = parseInt(parts[0], 10);
+    const min = parseInt(parts[1], 10);
+    if (h < 0 || h > 23 || min < 0 || min > 59) {
+      return { kind: "raw", label: raw, tip: "szacowany koniec " + raw };
+    }
+    const hhmm = String(h).padStart(2, "0") + ":" + String(min).padStart(2, "0");
+    let t = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, min, 0);
+    const diff = t.getTime() - now.getTime();
+    if (diff > 12 * 3600 * 1000) t = new Date(t.getTime() - 86400000);
+    else if (diff < -12 * 3600 * 1000) t = new Date(t.getTime() + 86400000);
+    if (now.getTime() >= t.getTime() + 60000) {
+      return { kind: "overdue", label: "po terminie", tip: "szacowany koniec " + hhmm + " \u2014 po terminie" };
+    }
+    return { kind: "ok", label: "ok. " + hhmm, tip: "szacowany koniec " + hhmm };
+  }
+
+  function slugify(name) {
+    if (!name) return "";
+    let s = String(name).trim().toLowerCase()
+      .replace(/ł/g, "l").replace(/đ/g, "d").replace(/ø/g, "o");
+    try { s = s.normalize("NFD").replace(/\p{M}/gu, ""); } catch (e) {
+      s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    }
+    let out = "", dash = false;
+    for (const c of s) {
+      if ((c >= "a" && c <= "z") || (c >= "0" && c <= "9")) { out += c; dash = false; }
+      else if (!dash && out.length) { out += "-"; dash = true; }
+    }
+    return out.replace(/-+$/g, "");
+  }
+
+  function safeKey(slug) {
+    if (!slug || slug.length > 80 || slug[0] === ".") return null;
+    if (!/^[A-Za-z0-9._-]+$/.test(slug)) return null;
+    return slug;
+  }
+
+  function resolveIcon(owner, slug, bot, keys) {
+    if (!keys || !keys.length) return null;
+    const set = new Set(keys);
+    const exact = (c) => {
+      const k = safeKey(c);
+      return k && set.has(k) ? k : null;
+    };
+    let k = exact(owner) || exact(slug);
+    if (k) return k;
+    const norm = slugify(bot);
+    if (!norm) return null;
+    k = exact(norm);
+    if (k) return k;
+    if (norm.length < 4) return null;
+    let best = null;
+    for (const key of keys) {
+      if (key === "default" || key.length < 4) continue;
+      if (norm.startsWith(key + "-") && (!best || key.length > best.length)) best = key;
+    }
+    if (best) return best;
+    let only = null, hits = 0;
+    for (const key of keys) {
+      if (key === "default") continue;
+      if (key.startsWith(norm + "-")) { hits++; only = key; }
+    }
+    return hits === 1 ? only : null;
+  }
+
+  function isDone(it) {
+    return String(it.state || "").toLowerCase() === "done";
+  }
+
+  function toItems(parsed, nowUnix) {
+    const list = Array.isArray(parsed) ? parsed : (parsed && typeof parsed === "object" ? [parsed] : []);
+    const items = [];
+    for (const el of list) {
+      if (!el || typeof el !== "object") continue;
+      const it = {};
+      it.slug = String(el.slug || "");
+      it.id = String(el.id || it.slug);
+      it.parent = String(el.parent || "");
+      it.bot = String(el.bot || it.slug);
+      if (!it.slug) it.slug = it.bot;
+      it.owner = String(el.owner || it.slug);
+      it.task = String(el.task || "");
+      it.done = parseInt(el.done, 10) || 0;
+      it.total = parseInt(el.total, 10) || 0;
+      it.eta = String(el.eta || "");
+      it.state = String(el.state || "running");
+      it.ts = parseInt(el.ts, 10) || 0;
+      const w = Number(el.weight);
+      it.weight = (isFinite(w) && w > 0) ? w : 1;
+      if ("stale" in el) it.stale = !!el.stale;
+      else it.stale = !it.ts || (nowUnix - it.ts) > STALE_AFTER;
+      if (it.ts && (nowUnix - it.ts) > STALE_AFTER) it.stale = true;
+      it.iconHint = String(el.icon || "");
+      items.push(it);
+    }
+    return items;
+  }
+
+  function extractIconsHash(parsed) {
+    const list = Array.isArray(parsed) ? parsed : (parsed && typeof parsed === "object" ? [parsed] : []);
+    for (const el of list) {
+      if (el && el.iconsHash) return String(el.iconsHash);
+    }
+    return "";
+  }
+
+  function parseIcons(json) {
+    const into = {};
+    if (!json || typeof json !== "object" || Array.isArray(json)) return into;
+    for (const [rawKey, val] of Object.entries(json)) {
+      const key = safeKey(rawKey);
+      if (!key) continue;
+      let b64 = null, hash = "";
+      if (typeof val === "string") b64 = val;
+      else if (val && typeof val === "object") {
+        b64 = val.png || null;
+        hash = val.h || "";
+      }
+      if (!b64) continue;
+      into[key] = { h: hash, png: b64 };
+    }
+    return into;
+  }
+
+  function buildGroups(items) {
+    const fracs = {};
+    if (!items || !items.length) return { groups: [], fracs };
+    const byId = new Map();
+    for (const it of items) {
+      let base = it.id || it.slug || "";
+      let id = base, n = 2;
+      while (byId.has(id)) { id = base + "#" + n; n++; }
+      it.id = id;
+      byId.set(id, it);
+    }
+    const kids = new Map();
+    const roots = [];
+    for (const it of items) {
+      const p = it.parent;
+      if (p && p !== it.id && byId.has(p)) {
+        if (!kids.has(p)) kids.set(p, []);
+        kids.get(p).push(it);
+      } else roots.push(it);
+    }
+    const seen = new Set();
+    const mark = (it) => {
+      if (seen.has(it.id)) return;
+      seen.add(it.id);
+      for (const c of (kids.get(it.id) || [])) mark(c);
+    };
+    roots.forEach(mark);
+    for (const it of items) {
+      if (!seen.has(it.id)) { roots.push(it); mark(it); }
+    }
+
+    const memo = new Map();
+    const frac = (it, stack) => {
+      if (memo.has(it.id)) return memo.get(it.id);
+      if (isDone(it)) { memo.set(it.id, 1); return 1; }
+      stack.add(it.id);
+      let num = 0, den = 0;
+      if (it.total > 0) {
+        num += Math.min(1, Math.max(0, it.done / it.total));
+        den += 1;
+      }
+      for (const c of (kids.get(it.id) || [])) {
+        if (stack.has(c.id)) continue;
+        const w = c.weight > 0 ? c.weight : 1;
+        num += frac(c, stack) * w;
+        den += w;
+      }
+      stack.delete(it.id);
+      const r = den > 0 ? num / den : 0;
+      memo.set(it.id, r);
+      return r;
+    };
+    for (const it of items) fracs[it.id] = frac(it, new Set());
+
+    const groups = [];
+    const emitted = new Set();
+    const addSubs = (parent, depth, into) => {
+      for (const c of (kids.get(parent.id) || [])) {
+        if (isDone(c) || emitted.has(c.id)) continue;
+        emitted.add(c.id);
+        into.push({ item: c, depth, frac: fracs[c.id] });
+        addSubs(c, depth + 1, into);
+      }
+    };
+    const emitRoot = (it) => {
+      if (isDone(it) || emitted.has(it.id)) return;
+      emitted.add(it.id);
+      const subs = [];
+      addSubs(it, 1, subs);
+      groups.push({
+        root: it,
+        frac: fracs[it.id],
+        subs,
+        collapsed: subs.length > 0 && collapsed.has(it.id)
+      });
+    };
+    roots.forEach(emitRoot);
+    return { groups, fracs };
+  }
+
+  function initial(it) {
+    const s = (it.bot || it.owner || "?").trim();
+    return (s.charAt(0) || "?").toUpperCase();
+  }
+
+  function avatarHtml(it, keys) {
+    const key = it.iconHint || resolveIcon(it.owner, it.slug, it.bot, keys) || "";
+    const letter = escapeHtml(initial(it));
+    const entry = key && icons[key];
+    if (entry && entry.png) {
+      return '<img class="avatar" alt="" src="data:image/png;base64,' + entry.png + '">';
+    }
+    return '<div class="ph">' + letter + "</div>";
+  }
+
+  function barHtml(it, frac, stale, blocked) {
+    const pct = Math.floor(frac * 100 + 0.5);
+    const xy = it.total > 0 ? (pct + "%  ·  " + it.done + "/" + it.total) : (pct + "%");
+    const now = nowWarsaw();
+    const ei = describeEta(it.eta, now);
+    const eta = stale ? "brak sygnału" : ei.label;
+    let etaCls = "eta";
+    if (stale) etaCls += " stale";
+    else if (ei.kind === "overdue") etaCls += " overdue";
+    else if (blocked) etaCls += " blocked";
+    else if (ei.kind === "none") etaCls += " none";
+    const tip = (!stale && ei.tip) ? ' data-tip="' + escapeHtml(ei.tip) + '"' : "";
+    const width = (!stale && frac > 0) ? Math.max(4, Math.round(frac * 1000) / 10) : 0;
+    return '<div class="prog"' + tip + ">"
+      + '<div class="bar"><i style="width:' + width + '%"></i></div>'
+      + '<span class="xy">' + escapeHtml(xy) + "</span>"
+      + '<span class="' + etaCls + '"' + tip + ">" + escapeHtml(eta) + "</span>"
+      + "</div>";
+  }
+
+  function render(items, opts) {
+    opts = opts || {};
+    lastItems = items;
+    const { groups } = buildGroups(items || []);
+    const keys = Object.keys(icons);
+    countEl.textContent = String(groups.length);
+    countEl.hidden = groups.length === 0;
+    if (!groups.length) {
+      listEl.innerHTML = '<div class="empty">Brak pracujących botów</div>';
+      paintNote(opts);
+      return;
+    }
+    listEl.innerHTML = groups.map((g) => {
+      const it = g.root;
+      const stale = !!it.stale;
+      const blocked = !stale && String(it.state).toLowerCase() === "blocked";
+      const cls = ["card", stale ? "stale-root" : "", blocked ? "blocked-root" : ""].filter(Boolean).join(" ");
+      const hcls = ["header", g.subs.length ? "has-subs" : "", blocked ? "blocked" : "", stale ? "stale" : ""].filter(Boolean).join(" ");
+      const chev = g.collapsed
+        ? '<svg width="10" height="10" viewBox="0 0 10 10"><path d="M3 1.5 L7 5 L3 8.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+        : '<svg width="10" height="10" viewBox="0 0 10 10"><path d="M1.5 3 L5 7 L8.5 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      let pills = "";
+      if (g.collapsed && g.subs.length) {
+        const n = Math.min(5, g.subs.length);
+        const minis = g.subs.slice(0, n).map((s) => avatarHtml(s.item, keys)).join("");
+        pills = '<div class="pills"><div class="mini">' + minis + '</div><span class="plus">+' + g.subs.length + "</span></div>";
+      }
+      let subs = "";
+      if (!g.collapsed && g.subs.length) {
+        subs = '<div class="subs">' + g.subs.map((s) => {
+          const c = s.item;
+          const cstale = !!c.stale;
+          const cblocked = !cstale && String(c.state).toLowerCase() === "blocked";
+          const depthCls = "d" + Math.min(4, s.depth);
+          const scls = ["sub", depthCls, cblocked ? "blocked" : "", cstale ? "stale" : ""].filter(Boolean).join(" ");
+          const task = c.task ? '<span class="inline-task">' + escapeHtml(c.task) + "</span>" : "";
+          return '<div class="' + scls + '">'
+            + avatarHtml(c, keys)
+            + '<div class="meta"><div class="nameline"><div class="name">' + escapeHtml(c.bot) + "</div>" + task + "</div>"
+            + barHtml(c, s.frac, cstale, cblocked)
+            + "</div></div>";
+        }).join("") + "</div>";
+      }
+      return '<article class="' + cls + '" data-id="' + escapeHtml(it.id) + '">'
+        + '<div class="' + hcls + '" data-toggle="' + (g.subs.length ? escapeHtml(it.id) : "") + '">'
+        + '<div class="chev">' + chev + "</div>"
+        + avatarHtml(it, keys)
+        + '<div class="meta"><div class="nameline"><div class="name">' + escapeHtml(it.bot) + "</div>" + pills + "</div>"
+        + '<div class="task">' + escapeHtml(it.task) + "</div>"
+        + barHtml(it, g.frac, stale, blocked)
+        + "</div></div>"
+        + subs
+        + "</article>";
+    }).join("");
+    paintNote(opts);
+  }
+
+  function paintNote(opts) {
+    opts = opts || {};
+    if (offline) {
+      let hm = "";
+      if (lastOkAt) {
+        const parts = new Intl.DateTimeFormat("en-GB", {
+          timeZone: "Europe/Warsaw", hour: "2-digit", minute: "2-digit", hour12: false
+        }).formatToParts(new Date(lastOkAt * 1000));
+        const hh = (parts.find((p) => p.type === "hour") || {}).value;
+        const mm = (parts.find((p) => p.type === "minute") || {}).value;
+        if (hh && mm) hm = hh + ":" + mm;
+      }
+      noteEl.textContent = hm
+        ? ("brak połączenia, ostatnie dane " + hm)
+        : "brak połączenia";
+      noteEl.className = "note warn";
+    } else {
+      noteEl.textContent = opts.message || "";
+      noteEl.className = "note";
+    }
+  }
+
+  function persistCollapsed() {
+    try { localStorage.setItem(LS_COLLAPSED, JSON.stringify([...collapsed])); } catch (e) { /* ignore */ }
+  }
+
+  listEl.addEventListener("click", (ev) => {
+    const hdr = ev.target.closest("[data-toggle]");
+    if (hdr && hdr.getAttribute("data-toggle")) {
+      const id = hdr.getAttribute("data-toggle");
+      if (collapsed.has(id)) collapsed.delete(id); else collapsed.add(id);
+      persistCollapsed();
+      if (lastItems) render(lastItems, { message: noteEl.classList.contains("warn") ? noteEl.textContent : "" });
+      return;
+    }
+    const tipHost = ev.target.closest("[data-tip]");
+    if (tipHost && tipHost.getAttribute("data-tip")) {
+      showTip(tipHost.getAttribute("data-tip"), ev);
+    }
+  });
+
+  function showTip(text, ev) {
+    tipEl.textContent = text;
+    tipEl.hidden = false;
+    const pad = 8;
+    const x = ev.clientX || 20, y = ev.clientY || 20;
+    tipEl.style.left = "0px";
+    tipEl.style.top = "0px";
+    const tw = tipEl.offsetWidth, th = tipEl.offsetHeight;
+    let left = x + 12, top = y + 20;
+    if (left + tw > innerWidth - pad) left = x - 8 - tw;
+    if (top + th > innerHeight - pad) top = y - 8 - th;
+    left = Math.max(pad, Math.min(left, innerWidth - pad - tw));
+    top = Math.max(pad, Math.min(top, innerHeight - pad - th));
+    tipEl.style.left = left + "px";
+    tipEl.style.top = top + "px";
+    clearTimeout(tipTimer);
+    tipTimer = setTimeout(() => { tipEl.hidden = true; }, 2200);
+  }
+  document.addEventListener("click", (ev) => {
+    if (!ev.target.closest("[data-tip]")) tipEl.hidden = true;
+  }, true);
+
+  async function httpGet(url) {
+    const t = Math.floor(Date.now() / 1000);
+    const sep = url.indexOf("?") >= 0 ? "&" : "?";
+    // No custom headers: they trigger a CORS preflight, and gist OPTIONS returns 403.
+    const r = await fetch(url + sep + "t=" + t, { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.text();
+  }
+
+  async function tick() {
+    if (busy) return;
+    busy = true;
+    refreshBtn.classList.add("busy");
+    lastError = "";
+    try {
+      const body = await httpGet(STATUS_URL);
+      const parsed = JSON.parse(body);
+      const nowUnix = Math.floor(Date.now() / 1000);
+      const items = toItems(parsed, nowUnix);
+      const hash = extractIconsHash(parsed);
+      if (hash && hash !== iconsHash) {
+        try {
+          const raw = await httpGet(ICONS_URL);
+          const pack = parseIcons(JSON.parse(raw));
+          if (Object.keys(pack).length) {
+            icons = pack;
+            iconsHash = hash;
+            try {
+              localStorage.setItem(LS_ICONS, JSON.stringify(icons));
+              localStorage.setItem(LS_HASH, iconsHash);
+            } catch (e) { /* quota */ }
+          }
+        } catch (e) { /* keep previous icons */ }
+      }
+      offline = false;
+      lastOkAt = nowUnix;
+      try {
+        localStorage.setItem(LS_STATUS, JSON.stringify(items));
+        localStorage.setItem(LS_AT, String(lastOkAt));
+      } catch (e) { /* ignore */ }
+      render(items);
+    } catch (e) {
+      offline = true;
+      lastError = (e && e.message) ? String(e.message) : String(e);
+      if (!lastItems) {
+        try {
+          const cached = localStorage.getItem(LS_STATUS);
+          if (cached) lastItems = JSON.parse(cached);
+        } catch (err) { /* ignore */ }
+      }
+      if (lastItems) render(lastItems);
+      else {
+        listEl.innerHTML = '<div class="empty">Brak połączenia</div>';
+        paintNote({});
+      }
+    } finally {
+      busy = false;
+      refreshBtn.classList.remove("busy");
+    }
+  }
+
+  refreshBtn.addEventListener("click", () => tick());
+
+  let startY = 0, pulling = false;
+  document.addEventListener("touchstart", (e) => {
+    if (window.scrollY <= 0) { startY = e.touches[0].clientY; pulling = true; }
+  }, { passive: true });
+  document.addEventListener("touchmove", (e) => {
+    if (!pulling) return;
+    const dy = e.touches[0].clientY - startY;
+    if (dy > 16) ptrEl.classList.add("show");
+    if (dy < 8) ptrEl.classList.remove("show");
+  }, { passive: true });
+  document.addEventListener("touchend", () => {
+    if (pulling && ptrEl.classList.contains("show")) tick();
+    pulling = false;
+    ptrEl.classList.remove("show");
+  });
+
+  try {
+    const cached = localStorage.getItem(LS_STATUS);
+    if (cached) {
+      lastItems = JSON.parse(cached);
+      render(lastItems);
+    }
+  } catch (e) { /* ignore */ }
+
+  tick();
+  setInterval(tick, POLL_MS);
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/Pracuj-ce-boty/sw.js", { scope: "/Pracuj-ce-boty/" }).catch(() => {});
+  }
+
+  // Exposed for headless tests only.
+  function selfTest() {
+    const fails = [];
+    const eq = (name, a, b) => { if (a !== b) fails.push(name + ": got " + JSON.stringify(a) + " expected " + JSON.stringify(b)); };
+    const d = (Y,M,D,h,m) => new Date(Y, M-1, D, h, m, 0);
+    eq("empty", describeEta("", d(2026,12,4,16,30)).label, "\u2014");
+    eq("empty-kind", describeEta("", d(2026,12,4,16,30)).kind, "none");
+    eq("ok-same-minute", describeEta("16:30", d(2026,12,4,16,30)).label, "ok. 16:30");
+    eq("ok-tip", describeEta("16:30", d(2026,12,4,16,30)).tip, "szacowany koniec 16:30");
+    eq("overdue-next-min", describeEta("16:30", d(2026,12,4,16,31)).label, "po terminie");
+    eq("overdue-tip", describeEta("16:30", d(2026,12,4,16,31)).tip, "szacowany koniec 16:30 \u2014 po terminie");
+    eq("midnight-tomorrow", describeEta("00:10", d(2026,12,4,23,50)).kind, "ok");
+    eq("midnight-yesterday", describeEta("23:50", d(2026,12,5,0,10)).kind, "overdue");
+    eq("raw", describeEta("wkrótce", d(2026,12,4,16,0)).kind, "raw");
+    eq("slug-ben", slugify("Ben · Pracoholik"), "ben-pracoholik");
+    eq("slug-lowca", slugify("Łowca Okazji Wakacyjnych"), "lowca-okazji-wakacyjnych");
+    const keys = ["ben-pracoholik", "pm-z-bar", "wykonawca-z-bar-1", "cursor-ai-execute"];
+    eq("icon-owner", resolveIcon("pm-z-bar", "x", "PM", keys), "pm-z-bar");
+    eq("icon-prefix", resolveIcon("", "x", "cursor-ai-execute-zadanie-3", keys), "cursor-ai-execute");
+    const now = Math.floor(Date.now()/1000);
+    const items = toItems([
+      {id:"p", bot:"PM", task:"t", done:2, total:4, eta:"15:30", state:"running", ts:now, weight:1},
+      {id:"c", parent:"p", owner:"wykonawca-z-bar-1", bot:"Wykonawca Z-bar 1", task:"exe", done:6, total:8, eta:"15:10", state:"running", ts:now, weight:2},
+      {id:"q", parent:"p", owner:"z-bar-qa", bot:"Z-bar QA", task:"testy", done:1, total:4, eta:"15:30", state:"blocked", ts:now, weight:1}
+    ], now);
+    const g = buildGroups(items);
+    eq("groups", g.groups.length, 1);
+    eq("subs", g.groups[0].subs.length, 2);
+    // (2/4 + 2*(6/8) + 1*(1/4)) / (1+2+1) = 0.5625
+    eq("pct", Math.floor(g.groups[0].frac * 100 + 0.5), 56);
+    const hidden = toItems([
+      {id:"p", bot:"PM", task:"t", done:2, total:2, eta:"", state:"done", ts:now},
+      {id:"c", parent:"p", bot:"Child", task:"x", done:1, total:2, eta:"16:00", state:"running", ts:now}
+    ], now);
+    eq("done-hides-subtree", buildGroups(hidden).groups.length, 0);
+    return { ok: fails.length === 0, fails };
+  }
+
+  window.__zbar = {
+    describeEta, slugify, resolveIcon, buildGroups, toItems, parseIcons, render, tick, selfTest,
+    STATUS_URL, ICONS_URL, STALE_AFTER,
+    getState: () => ({ iconsHash, iconCount: Object.keys(icons).length, offline, lastOkAt, lastError, groups: lastItems ? buildGroups(lastItems).groups.length : 0, visible: lastItems ? buildGroups(lastItems).groups : [] })
+  };
+})();
+</script>
+</body>
+</html>
