@@ -341,7 +341,8 @@
 
   const STATUS_URL = "https://gist.githubusercontent.com/zalogabartosz97/db5b8773aca52057a6154703c5dee946/raw/status.json";
   const ICONS_URL  = "https://gist.githubusercontent.com/zalogabartosz97/db5b8773aca52057a6154703c5dee946/raw/icons.json";
-  const STALE_AFTER = 900;
+  const STALE_AFTER_TS = 3600;   // 60 min since last ts
+  const STALE_AFTER_ETA = 1800;  // 30 min after a parsed ETA
   const POLL_MS = 30000;
   const LS_STATUS = "zbar.ios.lastStatus";
   const LS_AT = "zbar.ios.lastOkAt";
@@ -389,30 +390,46 @@
     return new Date(Y, M - 1, D, h, m, sec || 0);
   }
 
-  function describeEta(eta, now) {
+  // Same HH:MM rules as the widget: ±12 h around `now`, otherwise raw/empty.
+  function resolveEta(eta, now) {
     const raw = (eta || "").trim();
-    if (!raw) return { kind: "none", label: "\u2014", tip: null };
+    if (!raw) return null;
     const parts = raw.split(":");
-    if (parts.length < 2 || parts.length > 3) {
-      return { kind: "raw", label: raw, tip: "szacowany koniec " + raw };
-    }
-    if (!/^\d{1,2}$/.test(parts[0]) || !/^\d{2}$/.test(parts[1])) {
-      return { kind: "raw", label: raw, tip: "szacowany koniec " + raw };
-    }
+    if (parts.length < 2 || parts.length > 3) return null;
+    if (!/^\d{1,2}$/.test(parts[0]) || !/^\d{2}$/.test(parts[1])) return null;
     const h = parseInt(parts[0], 10);
     const min = parseInt(parts[1], 10);
-    if (h < 0 || h > 23 || min < 0 || min > 59) {
-      return { kind: "raw", label: raw, tip: "szacowany koniec " + raw };
-    }
-    const hhmm = String(h).padStart(2, "0") + ":" + String(min).padStart(2, "0");
+    if (h < 0 || h > 23 || min < 0 || min > 59) return null;
     let t = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, min, 0);
     const diff = t.getTime() - now.getTime();
     if (diff > 12 * 3600 * 1000) t = new Date(t.getTime() - 86400000);
     else if (diff < -12 * 3600 * 1000) t = new Date(t.getTime() + 86400000);
+    return t;
+  }
+
+  function describeEta(eta, now) {
+    const raw = (eta || "").trim();
+    if (!raw) return { kind: "none", label: "\u2014", tip: null };
+    const t = resolveEta(raw, now);
+    if (!t) return { kind: "raw", label: raw, tip: "szacowany koniec " + raw };
+    const hhmm = String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0");
     if (now.getTime() >= t.getTime() + 60000) {
       return { kind: "overdue", label: "po terminie", tip: "szacowany koniec " + hhmm + " \u2014 po terminie" };
     }
     return { kind: "ok", label: "ok. " + hhmm, tip: "szacowany koniec " + hhmm };
+  }
+
+  // Stale when now > max(ts+3600, eta+1800). No/unparsed ETA → only ts+3600. No ts → stale.
+  // An explicit `stale` field in the JSON always wins.
+  function isComputedStale(ts, eta, nowUnix) {
+    if (!ts) return true;
+    let threshold = ts + STALE_AFTER_TS;
+    const resolved = resolveEta(eta, new Date(nowUnix * 1000));
+    if (resolved) {
+      const etaThresh = Math.floor(resolved.getTime() / 1000) + STALE_AFTER_ETA;
+      if (etaThresh > threshold) threshold = etaThresh;
+    }
+    return nowUnix > threshold;
   }
 
   function slugify(name) {
@@ -489,8 +506,7 @@
       const w = Number(el.weight);
       it.weight = (isFinite(w) && w > 0) ? w : 1;
       if ("stale" in el) it.stale = !!el.stale;
-      else it.stale = !it.ts || (nowUnix - it.ts) > STALE_AFTER;
-      if (it.ts && (nowUnix - it.ts) > STALE_AFTER) it.stale = true;
+      else it.stale = isComputedStale(it.ts, it.eta, nowUnix);
       it.iconHint = String(el.icon || "");
       items.push(it);
     }
@@ -887,12 +903,30 @@
       {id:"c", parent:"p", bot:"Child", task:"x", done:1, total:2, eta:"16:00", state:"running", ts:now}
     ], now);
     eq("done-hides-subtree", buildGroups(hidden).groups.length, 0);
+
+    // Stale: 60 min without ts; if ETA is parsed, only after max(ts+3600, eta+1800).
+    const n0 = d(2026, 12, 4, 16, 0);
+    const u0 = Math.floor(n0.getTime() / 1000);
+    const staleOf = (obj, nowU) => toItems([obj], nowU)[0].stale;
+    eq("no-eta-59min", staleOf({ ts: u0 - 59 * 60, eta: "" }, u0), false);
+    eq("no-eta-61min", staleOf({ ts: u0 - 61 * 60, eta: "" }, u0), true);
+    eq("no-ts", staleOf({ ts: 0, eta: "" }, u0), true);
+    // ts already 61 min old, but ETA is still in the future → not stale
+    eq("eta-future", staleOf({ ts: u0 - 61 * 60, eta: "17:00" }, u0), false);
+    // ts old enough that ts+3600 is behind eta+1800; boundary is eta+30 min
+    const tsOld = u0 - 3 * 3600;
+    eq("eta-plus-29min", staleOf({ ts: tsOld, eta: "16:00" }, u0 + 29 * 60), false);
+    eq("eta-plus-31min", staleOf({ ts: tsOld, eta: "16:00" }, u0 + 31 * 60), true);
+    eq("explicit-stale-true", staleOf({ ts: u0, eta: "18:00", stale: true }, u0), true);
+    eq("explicit-stale-false", staleOf({ ts: u0 - 3 * 3600, eta: "", stale: false }, u0), false);
+    eq("raw-eta-follows-ts", staleOf({ ts: u0 - 61 * 60, eta: "wkrótce" }, u0), true);
+
     return { ok: fails.length === 0, fails };
   }
 
   window.__zbar = {
-    describeEta, slugify, resolveIcon, buildGroups, toItems, parseIcons, render, tick, selfTest,
-    STATUS_URL, ICONS_URL, STALE_AFTER,
+    describeEta, resolveEta, isComputedStale, slugify, resolveIcon, buildGroups, toItems, parseIcons, render, tick, selfTest,
+    STATUS_URL, ICONS_URL, STALE_AFTER_TS, STALE_AFTER_ETA,
     getState: () => ({ iconsHash, iconCount: Object.keys(icons).length, offline, lastOkAt, lastError, groups: lastItems ? buildGroups(lastItems).groups.length : 0, visible: lastItems ? buildGroups(lastItems).groups : [] })
   };
 })();
