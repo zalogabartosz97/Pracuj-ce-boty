@@ -1,6 +1,6 @@
 /* Shell cache only. Status and icons always go to the network (the page keeps the last snapshot). */
 const BASE = "/Pracuj-ce-boty/";
-const CACHE = "zbar-boty-ios-v2";
+const CACHE = "zbar-boty-ios-v3";
 const SHELL = [
   BASE,
   BASE + "index.html",
