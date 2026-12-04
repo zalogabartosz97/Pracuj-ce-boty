@@ -1,0 +1,19 @@
+{
+  "id": "/Pracuj-ce-boty/",
+  "name": "Pracujące boty",
+  "short_name": "Boty",
+  "description": "Status pracy botów Z-bar",
+  "lang": "pl",
+  "start_url": "/Pracuj-ce-boty/",
+  "scope": "/Pracuj-ce-boty/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1C1E22",
+  "theme_color": "#1C1E22",
+  "icons": [
+    { "src": "/Pracuj-ce-boty/icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "/Pracuj-ce-boty/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/Pracuj-ce-boty/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/Pracuj-ce-boty/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
